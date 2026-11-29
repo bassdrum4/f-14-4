@@ -4,6 +4,7 @@ import { UiRoot } from "./ui/menus";
 import { loadSettings, saveSettings, type Settings } from "./settings";
 import { createFlightAnalytics } from "./analytics";
 import { flushFeedback } from "./feedback/feedback";
+import { initializeBoredAccount, pullGamestate } from "./accounts";
 
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -49,6 +50,17 @@ export default function App() {
     });
   }, [sim]);
 
+  // Load the account-owned profile once, without replacing a sortie already underway.
+  useEffect(()=>{
+    if(!sim)return;let cancelled=false;
+    void initializeBoredAccount().then(async account=>{
+      if(!account?.bored||cancelled)return;
+      const before=latestSettings.current;
+      const result=await pullGamestate(account.username,before);
+      if(!cancelled&&result.settings&&sim.phase==="menu"&&latestSettings.current===before){setSettings(result.settings);saveSettings(result.settings);sim.applySettings(result.settings);}
+    });
+    return ()=>{cancelled=true};
+  },[sim]);
   const updateSettings = (s: Settings) => {
     setSettings(s);
     saveSettings(s);

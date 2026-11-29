@@ -333,7 +333,7 @@ function sanitizeRoom(raw: string): string {
 }
 
 export function sanitizeName(raw: unknown): string {
-  const s = (typeof raw === "string" ? raw : "").trim().replace(/[^\w .\-]/g, "").slice(0, 12);
+  const s = Array.from((typeof raw === "string" ? raw : "").trim().replace(/[^\p{L}\p{N}\p{M}\p{Extended_Pictographic}\p{Regional_Indicator}\u200d\ufe0f ._\-]/gu, "")).slice(0,32).join("");
   return s || "PILOT";
 }
 

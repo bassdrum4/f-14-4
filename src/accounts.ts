@@ -23,10 +23,13 @@ import {
 } from "./settings";
 import { isAircraftId } from "./sim/aircraft";
 import { fetchGamestate, saveGamestate, type GamestateProfile } from "./gamestate";
+import { connectBored, hubConnected, hubExpected, hubCall } from "./bored";
 
 /** Who this pilot is: just the callsign. The cloud profiles are keyed on it. */
 export interface Account {
   username: string;
+  bored?: boolean;
+  tier?: number;
   /** Epoch ms the callsign was first set. */
   createdAt: number;
 }
@@ -101,6 +104,12 @@ function writeStore(store: Store): void {
 let cachedRaw: string | null = null;
 let cachedAccount: Account | null = null;
 let cacheReady = false;
+let boredAccount:Account|null=null;
+export async function initializeBoredAccount(){
+ const identity=await connectBored();
+ if(identity){boredAccount=identity.name?{username:identity.name,createdAt:0,bored:true,tier:identity.tier}:null;notify();}
+ return boredAccount;
+}
 
 /**
  * The pilot, or null. Reads straight from storage and only rebuilds the
@@ -108,6 +117,7 @@ let cacheReady = false;
  * `useSyncExternalStore` snapshot.
  */
 export function currentAccount(): Account | null {
+  if(hubConnected()||hubExpected())return boredAccount;
   const raw = readStoreRaw();
   if (!cacheReady || raw !== cachedRaw) {
     cachedRaw = raw;
@@ -155,6 +165,7 @@ export function normalizeUsername(raw: string): string {
  * (when the endpoint is configured) are keyed on it.
  */
 export function setCallsign(raw: string): AccountResult {
+  if(hubConnected()||hubExpected())return {ok:false,error:"Your Bored display name is managed by Bored."};
   const username = normalizeUsername(raw);
   if (username.length < 2) return { ok: false, error: "Callsigns need at least 2 characters." };
   const store = parseStore(readStoreRaw());
@@ -263,6 +274,7 @@ function clampN(v: number, lo: number, hi: number): number {
 
 /** Push the current profile to the cloud under the given callsign. */
 export async function pushGamestate(callsign: string, s: Settings): Promise<{ ok: boolean; error?: string }> {
+  if(currentAccount()?.bored){try{await hubCall("profile_save",{state:profileOf(s)});return {ok:true};}catch(e){return {ok:false,error:e instanceof Error?e.message:String(e)};}}
   const res = await saveGamestate(callsign, profileOf(s));
   return res.ok ? { ok: true } : { ok: false, error: res.error };
 }
@@ -272,6 +284,7 @@ export async function pullGamestate(
   callsign: string,
   current: Settings,
 ): Promise<{ ok: boolean; found?: boolean; settings?: Settings; error?: string }> {
+  if(currentAccount()?.bored){try{const r=await hubCall<{profile:GamestateProfile|null}>("profile_get");return r.profile?{ok:true,found:true,settings:applyGamestate(current,r.profile)}:{ok:false,found:false,error:"No saved flight settings yet."};}catch(e){return {ok:false,error:e instanceof Error?e.message:String(e)};}}
   const res = await fetchGamestate(callsign);
   if (!res.ok) return { ok: false, error: res.error };
   if (!res.found || !res.profile) return { ok: false, error: `No saved gamestate for "${callsign}".` };

@@ -3,6 +3,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CommunityPanel } from "./Community";
+import { BoredName } from "./BoredName";
 import type { Sim, Phase } from "../sim/engine";
 import { AIRCRAFT_LIST, DEFAULT_AIRCRAFT } from "../sim/aircraft";
 import { carriers, worldSeedForRoom } from "../sim/world";
@@ -11,9 +12,7 @@ import { HOME_REGION, REGIONS, regionById } from "../sim/regions";
 import {
   USERNAME_MAX,
   currentAccount,
-  dismissOnboarding,
   normalizeUsername,
-  onboardingSeen,
   pullGamestate,
   pushGamestate,
   setCallsign,
@@ -154,9 +153,10 @@ function AccountPanel({
   const cloud = gamestateConfigured();
 
   const save = async () => {
-    if (busy || !name.trim()) return;
+    if (busy || (!account?.bored&&!name.trim())) return;
     setBusy(true);
     setMsg(null);
+    if(account?.bored){const result=await pushGamestate(account.username,settings);setMsg({ok:result.ok,text:result.ok?"Flight settings saved to your Bored account.":result.error??"Save failed."});setBusy(false);return;}
     const res = setCallsign(name);
     if (!res.ok) {
       setMsg({ ok: false, text: res.error });
@@ -176,13 +176,13 @@ function AccountPanel({
     if (busy) return;
     setBusy(true);
     setMsg(null);
-    const cs = normalizeUsername(name) || account?.username || "";
+    const cs = account?.bored?account.username:normalizeUsername(name) || account?.username || "";
     if (!cs) {
       setMsg({ ok: false, text: "Type a callsign first." });
       setBusy(false);
       return;
     }
-    setCallsign(cs);
+    if(!account?.bored)setCallsign(cs);
     const res = await pullGamestate(cs, settings);
     if (!res.ok) {
       setMsg({ ok: false, text: res.error ?? "Fetch failed." });
@@ -195,17 +195,17 @@ function AccountPanel({
 
   return (
     <div className="menu-screen">
-      <h3 className="menu-h3">PILOT</h3>
+      <h3 className="menu-h3">{account?.bored?"BORED PROFILE":"PILOT"}</h3>
       <p className="menu-note">
-        Your callsign is what the roster and the lobby show.
-        {cloud
+        {account?.bored?"Your display name comes from your Bored account. Save or restore flight settings across devices.":"Your callsign is what the roster and the lobby show."}
+        {!account?.bored&&(cloud
           ? " Saved under it: gamemode, time, sensitivity, keybinds, aircraft."
-          : " Cloud gamestate is not wired up on this build; settings live in this browser."}
+          : " Cloud gamestate is not wired up on this build; settings live in this browser.")}
       </p>
 
       <label className="menu-row">
-        <span>Callsign</span>
-        <input
+        <span>{account?.bored?"Bored name":"Callsign"}</span>
+        {account?.bored?<BoredName name={account.username} tier={account.tier}/>:<input
           className="menu-input"
           value={name}
           maxLength={USERNAME_MAX}
@@ -215,12 +215,12 @@ function AccountPanel({
           onKeyDown={(e) => {
             if (e.key === "Enter") void save();
           }}
-        />
+        />}
       </label>
 
       <div className="menu-row-btns">
         <Btn primary disabled={busy} onClick={() => void save()}>
-          {busy ? "WORKING…" : "SET CALLSIGN"}
+          {busy ? "WORKING…" : account?.bored?"SAVE FLIGHT SETTINGS":"SET CALLSIGN"}
         </Btn>
         {cloud && (
           <Btn disabled={busy} onClick={() => void pull()}>
@@ -233,59 +233,6 @@ function AccountPanel({
 
       <div className="menu-row-btns">
         <Btn onClick={onBack}>BACK</Btn>
-      </div>
-    </div>
-  );
-}
-
-/**
- * The callsign card — asked for at the moment a pilot leaves the menu to fly,
- * and only then. It used to render alongside the home board on first launch,
- * where the dispatch panel's semi-transparent gradient let it ghost through
- * behind the buttons; a pilot who has not filled a name in now sees it once
- * they press a launch button, and can still take off as a guest.
- */
-function CallsignGate({ onGo, onCancel }: { onGo: () => void; onCancel: () => void }) {
-  const [name, setName] = useState("");
-  const ok = name.trim().length >= 2;
-  const go = (save: boolean) => {
-    if (save && ok) setCallsign(name);
-    dismissOnboarding();
-    onGo();
-  };
-  return (
-    <div className="ui-root intro-bg">
-      <div className="menu-panel small">
-        <div className="menu-title">
-          <span className="menu-kicker">BEFORE YOU LAUNCH</span>
-          <h1>YOUR CALLSIGN</h1>
-          <span className="menu-sub">THE FLIGHT SEES IT ON THE ROSTER</span>
-        </div>
-        <p className="menu-note">
-          Optional. Fly under it and the rest of the flight sees it — or launch as a guest.
-        </p>
-        <label className="menu-row">
-          <span>Callsign</span>
-          <input
-            className="menu-input"
-            value={name}
-            maxLength={USERNAME_MAX}
-            autoComplete="off"
-            placeholder="MAVERICK"
-            autoFocus
-            onChange={(e) => setName(normalizeUsername(e.target.value))}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") go(true);
-            }}
-          />
-        </label>
-        <div className="menu-row-btns">
-          <Btn primary disabled={!ok} onClick={() => go(true)}>
-            FLY
-          </Btn>
-          <Btn onClick={() => go(false)}>FLY AS GUEST</Btn>
-          <Btn onClick={onCancel}>BACK</Btn>
-        </div>
       </div>
     </div>
   );
@@ -314,18 +261,11 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
     }
     setScreen("multiplayer");
   };
-  // The callsign card is held back from the home board: a launch button that
-  // still has no name parks its action here and asks first. Answering it — by
-  // entering a name or flying as a guest — marks it answered for good.
-  const [pending, setPending] = useState<{ run: () => void } | null>(null);
   const [tutorialDismissed, setTutorialDismissed] = useState(false);
   const [communityNotice,setCommunityNotice]=useState(()=>{try{return localStorage.getItem("f14.community.notice.v1")!=="seen"}catch{return true}});
   const dismissCommunity=()=>{setCommunityNotice(false);try{localStorage.setItem("f14.community.notice.v1","seen")}catch{}};
   const openCommunity=()=>{dismissCommunity();setScreen("community")};
-  const gate = (run: () => void) => {
-    if (onboardingSeen()) run();
-    else setPending({ run });
-  };
+  const gate = (run: () => void) => run();
   // The lesson is a fixed-wing cat shot, so a surface or rotary pick is swapped
   // for the Tomcat before the tutorial starts. The option itself is available
   // forever; only the first-flight card is limited to a new pilot.
@@ -346,8 +286,8 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
         </button>
         <div className="acct-strip">
           <span className={"dot " + (account ? "online" : "idle")} />
-          <span className="acct-strip-name">{account ? account.username.toUpperCase() : "GUEST PILOT"}</span>
-          <button className="acct-link" onClick={() => setScreen("account")}>PILOT RECORD</button>
+          <span className="acct-strip-name">{account ? <BoredName name={account.username} tier={account.tier}/> : "GUEST PILOT"}</span>
+          {account?.bored&&<button className="acct-link" onClick={() => setScreen("account")}>BORED PROFILE</button>}
         </div>
         {screen === "main" && <>
           <div className="dispatch-heading"><span>READY ON THE DECK</span><h1>Your aircraft.<br />Your sortie.</h1></div>
@@ -378,7 +318,7 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
           </nav>
           <small style={{opacity:.6,fontSize:10}}>Tomcat model: <a href="https://sketchfab.com/3d-models/grumman-f-14-tomcat-fighter-jet-ea556e61aebf4153b9b34cdb3a64b559" target="_blank" rel="noreferrer">Muhamad Mirza Arrafi</a> / <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> (adapted).</small>
         </>}
-        {screen === "community" && <CommunityPanel sim={sim} author={account?.username ?? "GUEST PILOT"} onBack={()=>setScreen("main")} />}
+        {screen === "community" && <CommunityPanel sim={sim} author={account?.bored?account.username:"Guest"} onBack={()=>setScreen("main")} />}
         {screen === "solo" && <FlightSetup sim={sim} settings={settings} onSettings={onSettings} gate={gate} onBack={() => setScreen("main")} />}
         {screen === "settings" && <SettingsPanel sim={sim} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
         {screen === "multiplayer" && <MultiplayerPanel sim={sim} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
@@ -386,16 +326,7 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
         {screen === "account" && <AccountPanel account={account} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
       </div>
       {screen==="main"&&communityNotice&&<div className="community-notice-backdrop"><section role="dialog" aria-modal="true" aria-label="Community missions are here" className="community-notice"><span className="first-flight-kicker">NEW IN F-14</span><h2>Community missions are here.</h2><p>Fly missions made by other pilots, or build your own battles and publish them for everyone.</p><button className="menu-btn primary" onClick={openCommunity}>EXPLORE COMMUNITY MISSIONS</button><button className="menu-btn" onClick={dismissCommunity}>NOT NOW</button></section></div>}
-      {pending && (
-        <CallsignGate
-          onGo={() => {
-            const run = pending.run;
-            setPending(null);
-            run();
-          }}
-          onCancel={() => setPending(null)}
-        />
-      )}
+
     </div>
   );
 }
@@ -550,9 +481,9 @@ function PauseMenu({ sim, settings, onSettings }: {
                 {net.status === "online" ? `ROOM ${net.room}` : "MULTIPLAYER"}
               </button>
               <button className="world-chip" onClick={() => setScreen("feedback")}>FEEDBACK</button>
-              <button className="world-chip" onClick={() => setScreen("account")}>
-                {account ? account.username.toUpperCase() : "PILOT"}
-              </button>
+              {account?.bored&&<button className="world-chip" onClick={() => setScreen("account")}>
+                <BoredName name={account.username} tier={account.tier}/>
+              </button>}
             </div>
           </>
         )}
@@ -892,14 +823,14 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
 }) {
   const net = useNet(sim);
   const account = useAccount();
-  const [guest, setGuest] = useState(() => callsignOf(settings));
+  const [guest, setGuest] = useState(() => {const old=callsignOf(settings);return old==="PILOT"?"":old;});
   // The account name wins when there is one, so wingmen see it on the roster.
   const callsign = identityName(account, settings);
   // Blank until a pilot types one. A pre-filled code read like a room that was
   // already waiting, and it quietly decided which world everyone would fly.
   const [room, setRoom] = useState(() => settings.room);
   const code = roomCode(room);
-  const canConnect = code.length > 0;
+  const canConnect = code.length > 0 && (!!account || normalizeUsername(guest).length>=2);
   // What the roster will actually show: the account name when there is one,
   // else the typed callsign (falling back to the saved one until it is typed).
   const name = account ? callsign : normalizeUsername(guest) || callsign;
@@ -912,7 +843,7 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
   // Persist the identity/room as they are edited, so the feedback form and the
   // next session both find them.
   const commit = () => {
-    onSettings({ ...settings, callsign: name, room: code });
+    onSettings({ ...settings, callsign: account?.bored?settings.callsign:name, room: code });
     if (online) sim?.setCallsign(name);
   };
 
@@ -926,9 +857,9 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
       </div>}
 
       <label className="menu-row">
-        <span>Callsign</span>
+        <span>{account?.bored?"Bored name":"Callsign"}</span>
         {account ? (
-          <input className="menu-input" value={account.username} readOnly />
+          <BoredName name={account.username} tier={account.tier}/>
         ) : (
           <input
             className="menu-input"
@@ -958,7 +889,7 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
             onClick={() => {
               const generated = suggestRoomCode();
               setRoom(generated);
-              onSettings({ ...settings, callsign: name, room: generated });
+              onSettings({ ...settings, callsign: account?.bored?settings.callsign:name, room: generated });
             }}
           >
             GENERATE
@@ -1038,7 +969,7 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
             {net.spectator && (
               <div className="mp-pilot self">
                 <span className="dot online" />
-                <span className="mp-pilot-name">{name.toUpperCase() || "SPECTATOR"}</span>
+                <span className="mp-pilot-name"><BoredName name={name||"SPECTATOR"} tier={account?.tier}/></span>
                 <span className="mp-pilot-air">watching</span>
                 <span className="badge">SPECTATING</span>
               </div>
@@ -1046,7 +977,7 @@ function MultiplayerPanel({ sim, settings, onSettings, onBack }: {
             {net.pilots.map((p) => (
               <div className="mp-pilot" key={p.id}>
                 <span className={"dot " + (p.linked ? "online" : "connecting")} />
-                <span className="mp-pilot-name">{p.name.toUpperCase()}</span>
+                <span className="mp-pilot-name"><BoredName name={p.name} tier={p.id===net.self?account?.tier:0}/></span>
                 <span className="mp-pilot-air">
                   {p.spectator ? "watching" : AIRCRAFT_LIST.find((a) => a.id === p.aircraft)?.name ?? p.aircraft}
                 </span>

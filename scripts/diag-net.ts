@@ -143,8 +143,8 @@ function samplePose(): RemotePose {
 {
   check("a callsign is trimmed and stripped", sanitizeName("  Viper!!  ") === "Viper", sanitizeName("  Viper!!  "));
   check("an empty callsign falls back to PILOT", sanitizeName("   ") === "PILOT", sanitizeName("   "));
-  check("a callsign is capped at 12 characters", sanitizeName("ABCDEFGHIJKLMNOPQRST") === "ABCDEFGHIJKL",
-    sanitizeName("ABCDEFGHIJKLMNOPQRST"));
+  check("long wire names are bounded", sanitizeName("A".repeat(40)) === "A".repeat(32));
+  check("Bored display names survive", sanitizeName("München🚀LongName") === "München🚀LongName");
   check("spaces and hyphens survive inside a callsign", sanitizeName("Maverick-1") === "Maverick-1",
     sanitizeName("Maverick-1"));
 }

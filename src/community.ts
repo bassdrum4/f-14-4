@@ -1,3 +1,4 @@
+import { connectBored, hubConnected, hubExpected, hubCall } from "./bored";
 export const KINDS = ["fighter","ship","patrol","hangar","tank","warehouse","bunker","radar"] as const;
 export type EntityKind = typeof KINDS[number];
 export type Entity = [kind: number, x: number, z: number]; // 100 m grid, absolute procedural-world coordinates
@@ -33,8 +34,12 @@ export function readDraft():CommunityMission {try{const raw=localStorage.getItem
 export function saveDraft(m:CommunityMission){try{localStorage.setItem(DRAFT_KEY,JSON.stringify(m));}catch{}}
 let sessionPublisher="";
 export function publisherKey():string {const k="f14.community.publisher";let id=sessionPublisher;try{id=localStorage.getItem(k)||id;}catch{}if(!/^[a-f0-9]{32}$/.test(id)){id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");try{localStorage.setItem(k,id);}catch{}}sessionPublisher=id;return id;}
-export type MissionRow={id:string;title:string;description:string;author:string;created_at:string;rating_count:number;rating_sum:number};
+export type MissionRow={id:string;title:string;description:string;author:string;created_at:string;rating_count:number;rating_sum:number;verified?:boolean;tier?:number};
 export async function communityApi<T>(body:object):Promise<T>{
+ await connectBored();
+ const action=(body as {action?:string}).action;
+ if(hubConnected()&&action&&action!=="get")return hubCall<T>(action,body);
+ if(hubExpected()&&["publish","rate"].includes(action??""))throw Error("Bored connection unavailable. Reopen F-14 from Bored and try again.");
  const res=await fetch("https://djdpttltfmwkofdrvkem.supabase.co/functions/v1/f14-community",{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
  const out=await res.json();if(!res.ok||!out.ok)throw Error(out.error||"Community service unavailable");return out as T;
 }
