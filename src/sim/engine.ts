@@ -1,4 +1,4 @@
-import { flightHunt, reportHuntLanding } from "../hunt";
+import { flightHunt, HUNT_CARRIER_NAME, reportHuntLanding } from "../hunt";
 import { validateMission, type CommunityMission } from "../community";
 import { RemoteWeapons } from "../render/remoteWeapons";
 import { BattleReferee, type BattleAction, type BattleSnapshot, type BattleShot, type BattleMissiles } from "../net/versus";
@@ -571,14 +571,14 @@ export class Sim {
     // The launch point is part of the gamestate: start parked on the boat (or
     // runway) the last sortie used, not on whatever the fleet had next.
     this.mission = settings.launchKind;
-    this.spawnCarrier = clampCarrier(settings.launchCarrier);
+    this.spawnCarrier = flightHunt ? 0 : clampCarrier(settings.launchCarrier);
     // The world is a pure function of a seed and is generated synchronously, so
     // the first frame already flies real terrain. Solo flight flies the default
     // world; the room code picks a different one once a pilot opens a room.
     this.worldSeed = DEFAULT_SEED;
     // The terrain choice survives a reload, so a pilot who left the beta cruise
     // on comes back to the real island instead of a silent switch to the chain.
-    setTerrainSource(settings.terrain === "earth" ? "earth" : "procedural");
+    setTerrainSource(!flightHunt && settings.terrain === "earth" ? "earth" : "procedural");
     regenerateTerrain(this.worldSeed);
     this.dayHours = this.resolveDayHours(settings);
     this.renderer = new WorldRenderer(
@@ -1630,7 +1630,7 @@ export class Sim {
    * rebuilding the mesh behind the panel.
    */
   private applyTerrainSetting(): void {
-    const want = this.settings.terrain === "earth" ? "earth" : "procedural";
+    const want = !flightHunt && this.settings.terrain === "earth" ? "earth" : "procedural";
     if (want === "earth") this.ensureEarthImagery();
     if (want === activeTerrainSource()) return;
     setTerrainSource(want);
@@ -1736,7 +1736,10 @@ export class Sim {
     if (online && this.netState.host) this.net.publishFleetClock(this.fleetClock);
 
     this.advanceFrame(frameDt);
-    if(flightHunt && !online && this.state.groundKind === "runway" && this.state.onGround && this.state.result?.kind === "landing") reportHuntLanding(this.state.pos.x,this.state.pos.z);
+    if (flightHunt && !online && !this.state.spec.surfaceVessel && this.state.groundKind === "deck" && this.state.onGround &&
+        (this.state.result?.kind === "wire" || this.state.result?.kind === "landing")) {
+      reportHuntLanding(carrierAt(this.state.pos.x, this.state.pos.z)?.name ?? "");
+    }
 
     // Ordnance effects run on frame time, not sim steps, so a fireball keeps
     // evolving while the wreck replay plays out — but freezes on pause.
@@ -2516,6 +2519,7 @@ export class Sim {
    * nothing, so the render loop never spams a settings write.
    */
   private rememberLaunch(): void {
+    if (flightHunt) return; // Do not leak temporary launch points into the normal profile.
     const kind: LaunchKind = this.mission;
     const next = withLaunchPoint(this.settings, kind, this.spawnCarrier);
     if (!next) return;
@@ -2801,7 +2805,7 @@ export class Sim {
       playerZ: st.pos.z,
       playerHeadingDeg: st.headingDeg,
       homeWorld: isHomeDatum(),
-      carrierMarkers: fleet.map((c) => ({
+      carrierMarkers: fleet.filter(c => c.name !== HUNT_CARRIER_NAME).map((c) => ({
         name: c.name,
         x: c.x,
         z: c.z,

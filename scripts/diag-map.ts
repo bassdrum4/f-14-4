@@ -135,7 +135,7 @@ for (const [heading, label] of [[0,"N"],[45,"NE"],[90,"E"],[135,"SE"],[180,"S"],
   check(`compass ${heading} points ${label}`, compassHeading(heading).label === label);
 }
 check("compass wraps to 000", compassHeading(359.9).degrees === 0);
-check("hunt island is directly ahead when pointing north", headingUpPoint(0,-8000,0).y === -8000);
-check("hunt island is left when pointing east", headingUpPoint(0,-8000,90).x < -7999);
+check("hunt carrier is directly ahead when pointing north", headingUpPoint(0,-30000,0).y === -30000);
+check("hunt carrier is left when pointing east", headingUpPoint(0,-30000,90).x < -29999);
 console.log(failures === 0 ? "\nALL MAP CHECKS PASSED" : `\n${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

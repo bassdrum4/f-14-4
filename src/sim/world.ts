@@ -1,4 +1,4 @@
-import { huntHeight, huntRunway } from "../hunt";
+import { flightHunt, HUNT_CARRIER_NAME } from "../hunt";
 // World layout: one procedural archipelago, generated from a seed.
 //
 // The seed is the whole multiplayer synchronisation story. The host sends a
@@ -141,7 +141,9 @@ export const ARCHIPELAGO: WorldDef = {
 };
 
 // Anchorages shape terrain permanently; live ship positions must not reshape it.
-const activeWorld: WorldDef = { ...ARCHIPELAGO, carriers: ARCHIPELAGO.carriers.map(c => ({ ...c })) };
+const archiveCarrier = flightHunt ? carrier(HUNT_CARRIER_NAME, flightHunt.x, flightHunt.z, 0) : null;
+const fleetAnchors = archiveCarrier ? [...ARCHIPELAGO.carriers, archiveCarrier] : ARCHIPELAGO.carriers;
+const activeWorld: WorldDef = { ...ARCHIPELAGO, carriers: fleetAnchors.map(c => ({ ...c })) };
 
 /**
  * The carrier steams one straight, slow leg: no rudder, no circling, no turn.
@@ -153,7 +155,8 @@ const activeWorld: WorldDef = { ...ARCHIPELAGO, carriers: ARCHIPELAGO.carriers.m
 export const FLEET_SPEED = 1.5; // m/s (about three knots) — the fastest the flagship moves
 export const FLEET_LEG = 220; // m either side of the anchorage along the bow line
 export function fleetPoseAt(index: number, seconds: number): { x: number; z: number; headingDeg: number } {
-  const home = ARCHIPELAGO.carriers[index];
+  const home = fleetAnchors[index];
+  if (home === archiveCarrier) return {x:home.x,z:home.z,headingDeg:home.headingDeg};
   const { fwd } = deckAxes(home.headingDeg);
   const along = FLEET_LEG * Math.sin((seconds * FLEET_SPEED) / FLEET_LEG);
   return {
@@ -166,7 +169,8 @@ export function fleetPoseAt(index: number, seconds: number): { x: number; z: num
 /** Pure translation at a point on the deck: the hull keeps her heading, so
  *  there is no yaw component to carry a parked aircraft around. */
 export function fleetVelocityAt(index: number, seconds: number): { x: number; z: number } {
-  const home = ARCHIPELAGO.carriers[index], omega = FLEET_SPEED / FLEET_LEG;
+  const home = fleetAnchors[index], omega = FLEET_SPEED / FLEET_LEG;
+  if (home === archiveCarrier) return {x:0,z:0};
   const { fwd } = deckAxes(home.headingDeg);
   const v = FLEET_LEG * Math.cos(seconds * omega) * omega;
   return { x: fwd[0] * v, z: fwd[1] * v };
@@ -494,8 +498,7 @@ export function carriers(): CarrierDef[] {
 
 /** Ground height at (x,z) for the active world (physics + mesh building). */
 export function terrainHeight(x: number, z: number): number {
-  const base = activeSampler(x, z);
-  return activeSource === "procedural" ? huntHeight(x,z,base) : base;
+  return activeSampler(x, z);
 }
 
 /** Test whether (x,z) lies on the flattened runway/plateau. */
@@ -578,7 +581,6 @@ export function groundAt(x: number, z: number): { y: number; kind: SurfaceKind }
   const deck = carrierAt(x, z);
   if (deck) return { y: deckSurfaceY(deck, x, z), kind: "deck" };
   const h = terrainHeight(x, z);
-  if(activeSource === "procedural" && huntRunway(x,z)) return { y: 35, kind: "runway" };
   const af = activeWorld.airfield;
   if (isRunway(x, z) && h > af.elevation - 30) {
     return { y: af.elevation, kind: "runway" };
@@ -721,6 +723,6 @@ function makeProceduralSampler(seed: number): (x: number, z: number) => number {
     const seabed = (-14 - ridged(x * 0.00022, z * 0.00022, noise + 40, 3) * 130) * (1 - 0.5 * nearCoast);
     const h = relief + seabed * (1 - land);
 
-    return applyLayoutOps(x, z, h, af, ARCHIPELAGO.carriers);
+    return applyLayoutOps(x, z, h, af, fleetAnchors);
   };
 }
