@@ -13,8 +13,8 @@ function readHunt(): Hunt | null {
 }
 export const flightHunt=readHunt();
 let sent=false;
-export function reportHuntLanding(carrierName:string):void {
+export function reportHuntLanding(carrierName:string, crashed=false):void {
   if(sent||!flightHunt||carrierName!==HUNT_CARRIER_NAME)return;
   sent=true;
-  window.parent.postMessage({type:"bored:hunt-found",game:"f-14",event:"land",token:flightHunt.token},location.origin);
+  window.parent.postMessage({type:"bored:hunt-found",game:"f-14",event:"land",token:flightHunt.token,...(crashed?{crashed:true}:{})},location.origin);
 }

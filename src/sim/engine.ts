@@ -1736,6 +1736,11 @@ export class Sim {
     if (online && this.netState.host) this.net.publishFleetClock(this.fleetClock);
 
     this.advanceFrame(frameDt);
+    if (flightHunt && !online && !this.state.spec.surfaceVessel && this.state.result?.kind === "crash" &&
+        (this.state.huntCrashImpact || (carrierAt(this.state.pos.x, this.state.pos.z)?.name === HUNT_CARRIER_NAME && this.state.pos.y <= this.groundRef(this.state) + 1.2))) {
+      this.state.result.detail = "Close enough. Fragment recovered.";
+      reportHuntLanding(HUNT_CARRIER_NAME, true);
+    }
     if (flightHunt && !online && !this.state.spec.surfaceVessel && this.state.groundKind === "deck" && this.state.onGround &&
         (this.state.result?.kind === "wire" || this.state.result?.kind === "landing")) {
       reportHuntLanding(carrierAt(this.state.pos.x, this.state.pos.z)?.name ?? "");

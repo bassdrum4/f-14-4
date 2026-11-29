@@ -5,7 +5,7 @@
 // Usage: bun scripts/diag-landing.ts
 import { Vector3, Quaternion, Euler, Mesh, Color, BoxGeometry, MeshStandardMaterial } from "three";
 import {
-  HARD_SINK,
+  DECK_HARD_SINK,
   IMPACT_SPEED,
   spawnAircraft,
   stepAircraft,
@@ -396,6 +396,7 @@ function flyApproach(seconds: number, speedTrimKt = 0, label = ""): {
   // rejected, and a nose-down attitude that used to trip the belly test.
   for (const [label, opts] of [
     ["a 12 m/s arrival on the deck lands", { sink: -12, speed: 55 }],
+    ["a hard 135 kt carrier touchdown survives", { sink: -19, speed: 135 / 1.94384 }],
     ["a nose-down deck touchdown lands", { sink: -5, speed: 55, pitch: -5 }],
     ["a slow arrival lands", { sink: -6, speed: 30 }],
   ] as Array<[string, { sink: number; speed: number; pitch?: number }]>) {
@@ -405,7 +406,7 @@ function flyApproach(seconds: number, speedTrimKt = 0, label = ""): {
 
   // Past the tolerance: still fatal. This is the half that must not move.
   {
-    const st = deckArrival({ sink: HARD_SINK - 4, speed: 55 });
+    const st = deckArrival({ sink: DECK_HARD_SINK - 4, speed: 55 });
     check(
       "an arrival well past the gear's rating still breaks the aircraft",
       st.result?.kind === "crash" && st.result.title === "HARD IMPACT",

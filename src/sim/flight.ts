@@ -8,6 +8,7 @@
 // other pseudo-random effects are derived from sim time, so runs are
 // deterministic for identical inputs.
 
+import { HUNT_CARRIER_NAME } from "../hunt";
 import { DEFAULT_BINDINGS, keyLabel, type Action } from "../settings";
 import { Quaternion, Vector3 } from "three";
 import { atmosphere } from "./atmosphere";
@@ -215,6 +216,8 @@ const ARREST_DECEL = 27; // m/s^2 (~2.75 g)
  *  an arrival the strut genuinely cannot take does not. Anything at or inside
  *  this lands; anything past it does not. */
 export const HARD_SINK = -15;
+// Carrier decks are deliberately more forgiving for keyboard pilots.
+export const DECK_HARD_SINK = -22;
 /** Forward speed at which arriving stops being survivable (m/s), independent of
  *  sink. A jet that reaches the deck at 120 m/s (233 kt) is doing nearly twice
  *  a trap, and no amount of gentle descent makes that a landing: the tyres and
@@ -482,6 +485,7 @@ export interface AircraftState {
   arresting: boolean;
   deckRoll?: number; // carrier index while rolling toward the wires
   runwayLanded?: boolean;
+  huntCrashImpact?: boolean;
   catCooldown: number; // seconds until wires are live after a cat shot
   catCarrier: number; // carrier index the current cat shot launches from
   wire?: number;
@@ -1552,6 +1556,7 @@ function applyGroundContact(
   let maxWheelPen = 0; // deepest tyre compression (renderer lifts the gear)
   const torque = TORQUE.set(0, 0, 0);
   let hitDeck = false;
+  let hitHuntDeck = false;
   let hitRunway = false;
   let hitTerrain = false;
   let hitWater = false;
@@ -1568,7 +1573,10 @@ function applyGroundContact(
     contacts++;
     kind = g.kind;
     if (p.wheel) maxWheelPen = Math.max(maxWheelPen, pen);
-    if (g.kind === "deck") hitDeck = true;
+    if (g.kind === "deck") {
+      hitDeck = true;
+      if (carrierAt(world.x, world.z)?.name === HUNT_CARRIER_NAME) hitHuntDeck = true;
+    }
     else if (g.kind === "runway") hitRunway = true;
     else if (g.kind === "terrain") hitTerrain = true;
     else hitWater = true;
@@ -1619,11 +1627,14 @@ function applyGroundContact(
 
   // --- crash conditions (first-contact only; st.onGround is last step's value) ---
   const firstTouch = contacts > 0 && !st.onGround && st.airborne;
+  const sinkLimit = hitDeck ? DECK_HARD_SINK : HARD_SINK;
+  // A deck contact takes precedence over an overhanging contact point at the edge.
+  if (hitDeck && carrierAt(st.pos.x, st.pos.z)) { hitWater = false; hitTerrain = false; kind = "deck"; }
   if (!st.result && firstTouch) {
     // Vertical and horizontal are judged separately, and both use <= / > with
     // no gap between them: there used to be an arrival at exactly the old
     // limit that neither branch claimed, so the jet neither trapped nor died.
-    const overloaded = touchdownVy <= HARD_SINK || st.speed > IMPACT_SPEED;
+    const overloaded = touchdownVy <= sinkLimit || st.speed > IMPACT_SPEED;
     if (hitWater) {
       fail(
         st,
@@ -1655,13 +1666,15 @@ function applyGroundContact(
     // belly or the tail is drag and a bad smell, not a fireball: the jet lands.
   }
 
+  if (hitHuntDeck && st.result?.kind === "crash") st.huntCrashImpact = true;
+
   // Short touchdowns stay live: roll into the catch area instead of ending
   // the sortie before the hook can reach it. The corridor includes the gear
   // footprint, so a modest lineup error does not turn a wheel touch into death.
   // A helicopter has no tailhook: the deck is a place to land, not to be
   // arrested, so the wire logic is skipped for rotary wing.
   if (!spec.rotorcraft && !st.result && hitDeck && st.catCooldown <= 0 && st.gearT > .8 &&
-      ((st.airborne && touchdownVy < TRAP_MAX_CLIMB && touchdownVy > HARD_SINK && st.speed > 5) ||
+      ((st.airborne && touchdownVy < TRAP_MAX_CLIMB && touchdownVy > sinkLimit && st.speed > 5) ||
        (st.deckRoll !== undefined && !st.arresting))) {
     const c = st.deckRoll === undefined
       ? (carrierAt(st.pos.x, st.pos.z) ?? nearestCarrier(st.pos.x, st.pos.z))

@@ -23,6 +23,16 @@ const inp={pitch:0,roll:0,yaw:0,throttleUp:false,throttleDown:false,trimUp:false
 for(let i=0;i<120*15&&!st.result;i++)stepAircraft(st,inp,1/120);
 assert.equal(st.result?.kind,"wire",JSON.stringify(st.result));
 assert.equal(carrierAt(st.pos.x,st.pos.z)?.name,HUNT_CARRIER_NAME);
-reportHuntLanding("ARCHON");reportHuntLanding(HUNT_CARRIER_NAME);reportHuntLanding(HUNT_CARRIER_NAME);
-assert.deepEqual(messages,[{type:"bored:hunt-found",game:"f-14",event:"land",token:17}]);
+const crash=spawnAircraft("carrier",0,"tomcat");
+crash.pos.set(c.x,c.deckY+1.2,c.z);
+crash.vel.set(0,-35,-70);crash.speed=70;crash.airborne=true;crash.onGround=false;crash.catPhase="idle";crash.catCooldown=0;
+crash.gearDown=true;crash.gearT=1;
+stepAircraft(crash,inp,1/120);
+assert.equal(crash.result?.kind,"crash");assert.equal(crash.huntCrashImpact,true);
+const missed=spawnAircraft("carrier",0,"tomcat");
+missed.pos.set(c.x+600,1,c.z);missed.vel.set(0,-35,-70);missed.speed=70;missed.airborne=true;missed.onGround=false;missed.catPhase="idle";missed.catCooldown=0;
+stepAircraft(missed,inp,1/120);
+assert.notEqual(missed.huntCrashImpact,true);
+reportHuntLanding("ARCHON",true);reportHuntLanding(HUNT_CARRIER_NAME,true);reportHuntLanding(HUNT_CARRIER_NAME);
+assert.deepEqual(messages,[{type:"bored:hunt-found",game:"f-14",event:"land",token:17,crashed:true}]);
 console.log("PASS: distant carrier, actual arresting wire recovery, and one discovery event");
