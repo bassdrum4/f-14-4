@@ -7,6 +7,8 @@ import { Vector3, Quaternion } from "three";
 import { headingOfQuat, headingOfVel, carriers, airfield, makeCarrier } from "../src/sim/world";
 import { buildCarrier } from "../src/render/scene";
 
+import { compassHeading, headingUpPoint } from "../src/ui/mapProjection";
+
 let failures = 0;
 function check(name: string, cond: boolean, extra = ""): void {
   if (cond) console.log(`  ok  ${name}`);
@@ -129,5 +131,11 @@ console.log("--- strip bearing ---");
   }
 }
 
+for (const [heading, label] of [[0,"N"],[45,"NE"],[90,"E"],[135,"SE"],[180,"S"],[225,"SW"],[270,"W"],[315,"NW"],[359.9,"N"]] as const) {
+  check(`compass ${heading} points ${label}`, compassHeading(heading).label === label);
+}
+check("compass wraps to 000", compassHeading(359.9).degrees === 0);
+check("hunt island is directly ahead when pointing north", headingUpPoint(0,-8000,0).y === -8000);
+check("hunt island is left when pointing east", headingUpPoint(0,-8000,90).x < -7999);
 console.log(failures === 0 ? "\nALL MAP CHECKS PASSED" : `\n${failures} FAILURES`);
 process.exit(failures === 0 ? 0 : 1);

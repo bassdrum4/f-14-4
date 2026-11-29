@@ -1111,3 +1111,23 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 @keyframes inv-name-flicker{0%,100%{transform:scale(var(--flame-direction,1),.91) rotate(-3deg)}35%{transform:scale(calc(var(--flame-direction,1)*.88),1.08) rotate(4deg)}70%{transform:scale(var(--flame-direction,1),.97) rotate(-2deg)}}
 @media (prefers-reduced-motion:reduce){.inv-name-3::before,.inv-name-3::after{animation:none;transform:scaleX(var(--flame-direction,1))}}
+
+/* Compact compass occupies the top right; secondary cues sit below it. */
+.hud-compass {
+  position: absolute; top: 12px; right: max(14px, 1.6vw);
+  width: 94px; padding: 3px 3px 5px; border-radius: 5px;
+  border: 1px solid rgba(120,255,140,.35); background: rgba(4,14,22,.72);
+  color: #baffcb; text-align: center; text-shadow: none;
+}
+.hud-compass svg { display: block; width: 100%; height: auto; }
+.hud-compass-readout { font-size: 12px; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.hud-compass-readout strong { color: #e4ffeb; }
+.hud-root:has(.hud-compass) .hud-glide-hint { top: 120px; }
+.hud-root:has(.hud-compass) .battle-board { top: 120px; }
+.hud-root:has(.hud-compass):has(.battle-board) .hud-glide-hint { top: 10px; right: 125px; }
+@media (max-width: 850px), (max-height: 620px) {
+  .hud-compass { width: 72px; top: 8px; right: 8px; }
+  .hud-compass-readout { font-size: 10px; }
+  .hud-root:has(.hud-compass) .hud-glide-hint,
+  .hud-root:has(.hud-compass) .battle-board { top: 92px; }
+}

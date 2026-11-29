@@ -7,7 +7,9 @@ import * as THREE from "three";
 import { headingUpPoint } from "./mapProjection";
 import type { Sim, HudSnapshot } from "../sim/engine";
 import type { ChatMsg } from "../net/multiplayer";
-import { DEFAULT_SEED } from "../sim/world";
+import { DEFAULT_SEED, activeTerrainSource } from "../sim/world";
+import { flightHunt } from "../hunt";
+import { compassHeading } from "./mapProjection";
 import type { DaylightMode } from "../settings";
 import { operationTitle, phaseObjective, operationProgress, type OperationHud } from "../sim/operations";
 
@@ -93,6 +95,7 @@ export function Hud({ sim, daylight, minimap, ladder = true, gunCross = true }: 
       {hud.pod && !hud.surfaceVessel && <TargetPod sim={sim} />}
       {hud.surfaceVessel && <div className="ship-director"><strong>DESTROYER · BETA PHASE{hud.pod ? " · GUN DIRECTOR" : ""}</strong><div>GUN {Math.round(hud.turretBearingDeg ?? 0)}° · ELEV {Math.round(hud.turretElevationDeg ?? 0)}° · VLS {hud.dfMissiles}/{hud.dfMissilesMax}</div><small>{hud.shipControls}</small></div>}
       {hud.surfaceVessel && hud.pod && <div className="ship-reticle">+</div>}
+      {!hud.pod && <Compass heading={hud.playerHeadingDeg} />}
       {minimap && !hud.pod && !hud.bigMap && <Minimap hud={hud} />}
       {!hud.pod && hud.bigMap && <Minimap hud={hud} big />}
       {sim?.phase === "flying" && hud.netStatus === "online" && <RadioOverlay sim={sim} />}
@@ -340,6 +343,29 @@ function drawHull(
   ctx.restore();
 }
 
+// North-up compass: the arrow shows the aircraft nose, not its velocity.
+function Compass({ heading }: { heading: number }) {
+  const { degrees, label } = compassHeading(heading);
+  return (
+    <div className="hud-compass" aria-label={`Heading ${degrees} degrees ${label}`}>
+      <svg viewBox="0 0 100 78" aria-hidden="true">
+        <circle cx="50" cy="39" r="26" fill="none" stroke="currentColor" strokeOpacity=".42" />
+        {[0,45,90,135,180,225,270,315].map(a => <path key={a} transform={`rotate(${a} 50 39)`} d="M50 13v5" stroke="currentColor" opacity=".7" />)}
+        <g fill="currentColor" textAnchor="middle" fontSize="10">
+          <text x="50" y="10" fontWeight="bold">N</text>
+          <text x="84" y="43">E</text>
+          <text x="50" y="76">S</text>
+          <text x="16" y="43">W</text>
+        </g>
+        <g transform={`rotate(${degrees} 50 39)`}>
+          <path d="M50 19L58 51L50 46L42 51Z" fill="#e4ffeb" stroke="#173b26" strokeWidth=".8" />
+        </g>
+      </svg>
+      <div className="hud-compass-readout">{String(degrees).padStart(3,"0")}° <strong>{label}</strong></div>
+    </div>
+  );
+}
+
 function Minimap({ hud, big = false }: { hud: HudSnapshot; big?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // The tactical view is the same drawing, scaled up: `side` is the panel size
@@ -370,6 +396,8 @@ function Minimap({ hud, big = false }: { hud: HudSnapshot; big?: boolean }) {
     if (hud.dfCarrier) {
       maxR = Math.max(maxR, Math.hypot(hud.dfCarrier.x - hud.playerX, hud.dfCarrier.z - hud.playerZ));
     }
+    const archive = big && hud.homeWorld && activeTerrainSource() === "procedural" ? flightHunt : null;
+    if (archive) maxR = Math.max(maxR, Math.hypot(archive.x - hud.playerX, archive.z - hud.playerZ));
     const range = maxR * 1.15;
     const scale = (n / 2 - 10) / range;
 
@@ -527,6 +555,18 @@ function Minimap({ hud, big = false }: { hud: HudSnapshot; big?: boolean }) {
       ctx.restore();
     }
 
+    // Visible only on the expanded map, and only in the active archive sortie.
+    if (archive) {
+      const { x, y } = point(archive.x, archive.z);
+      ctx.beginPath();
+      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#bc74ff";
+      ctx.fill();
+      ctx.strokeStyle = "#f2deff";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+
     // --- player: heading-up triangle at the centre ---
     ctx.save();
     ctx.translate(n / 2, n / 2);
@@ -551,7 +591,7 @@ function Minimap({ hud, big = false }: { hud: HudSnapshot; big?: boolean }) {
     ctx.fillText("N", n / 2 + north.x * (n / 2 - 9) - 3, n / 2 + north.y * (n / 2 - 9) + 3);
     ctx.fillText(`${Math.round(hud.playerHeadingDeg).toString().padStart(3, "0")}°`, n / 2 - 12, 23);
     ctx.fillText(`${(range / 1000).toFixed(0)}km`, 6, n - 6);
-  }, [hud]);
+  }, [hud, big, side]);
 
   return (
     <div className={big ? "hud-map big" : "hud-map"}>
