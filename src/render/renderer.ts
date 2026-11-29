@@ -93,6 +93,7 @@ export class WorldRenderer {
       antialias: true,
       powerPreference: "high-performance",
     });
+    this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = quality !== "low";
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 

@@ -11,6 +11,7 @@
 // fighting over the same ground.
 
 import * as THREE from "three";
+import { TERRAIN_WATERLINE } from "./scene";
 import { EXTENT } from "../sim/world";
 import {
   DEM_ZOOM,
@@ -197,7 +198,7 @@ export class StreamedTerrain {
 
     // The photo arrives later than the heights; the surface starts bare and
     // gains its texture when the JPEG lands.
-    const mat = new THREE.MeshStandardMaterial({ color: 0x5c6046, roughness: 1, metalness: 0 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0x5c6046, roughness: 1, metalness: 0, clippingPlanes: [TERRAIN_WATERLINE] });
     const mesh = new THREE.Mesh(geom, mat);
     mesh.position.set(rect.west + rect.widthM / 2, home ? -SEAM_SINK_M : 0, rect.north + rect.heightM / 2);
     mesh.matrixAutoUpdate = false;
