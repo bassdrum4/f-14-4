@@ -3,7 +3,6 @@ import { type CommunityMission, type Entity, type MissionRow, readDraft, saveDra
 import { groundAt, carriers } from "../sim/world";
 import type { Sim } from "../sim/engine";
 const SIZE=540, GRID=270;
-let sessionTested="";
 const labels=["Fighter","Cargo ship","Patrol boat","Hangar","Tank","Warehouse","Bunker","Radar"];
 const project=(n:number)=>(n+GRID)/GRID*SIZE/2;
 const validSite=(kind:number,x:number,z:number)=>kind===0||(kind<=2?groundAt(x*100,z*100).kind==="water":groundAt(x*100,z*100).kind==="terrain");
@@ -11,7 +10,7 @@ const validSite=(kind:number,x:number,z:number)=>kind===0||(kind<=2?groundAt(x*1
 export function CommunityPanel({sim,author,onBack}:{sim:Sim|null;author:string;onBack:()=>void}){
  const [tab,setTab]=useState<"browse"|"build">("browse"),[m,setM]=useState(readDraft),[kind,setKind]=useState(0);
  const [rows,setRows]=useState<MissionRow[]>([]),[sort,setSort]=useState("recent"),[page,setPage]=useState(0),[more,setMore]=useState(false);
- const [msg,setMsg]=useState(""),[busy,setBusy]=useState(false),[tested,setTested]=useState(()=>{try{return sessionStorage.getItem("f14.community.tested")||sessionTested}catch{return sessionTested}});
+ const [msg,setMsg]=useState(""),[busy,setBusy]=useState(false);
  const [terrain,setTerrain]=useState<{x:number;z:number}[]>([]);
  useEffect(()=>{sim?.prepareCommunityWorld();const land=[];for(let x=-260;x<=260;x+=15)for(let z=-260;z<=260;z+=15)if(groundAt(x*100,z*100).kind!=="water")land.push({x,z});setTerrain(land)},[sim]);
  useEffect(()=>saveDraft(m),[m]);
@@ -19,8 +18,8 @@ export function CommunityPanel({sim,author,onBack}:{sim:Sim|null;author:string;o
  const change=<K extends keyof CommunityMission>(key:K,value:CommunityMission[K])=>setM(old=>({...old,[key]:value}));
  const add=(x:number,z:number)=>{const e:Entity=[kind,x,z];if(m.e.length>=24||kind===0&&m.e.filter(a=>a[0]===0).length>=12){setMsg("Target limit reached.");return;}if(!validSite(kind,x,z)){setMsg(kind<=2?"Place ships in open water.":"Place buildings on land.");return;}if(m.e.some(a=>a[1]===x&&a[2]===z)){setMsg("That grid cell is occupied.");return;}setMsg("");change("e",[...m.e,e]);};
  const checked=()=>{const draft=validateMission(m);if(draft.e.some(e=>!validSite(...e)))throw Error("Move targets to valid land or water.");return draft;};
- const playtest=()=>{try{if(!sim)throw Error("Simulator not ready");const draft=checked();const key=JSON.stringify(draft);sim.startCommunityMission(draft);sessionTested=key;setTested(key);try{sessionStorage.setItem("f14.community.tested",key)}catch{}}catch(e){setMsg(String(e instanceof Error?e.message:e))}};
- const publish=async()=>{setBusy(true);setMsg("");try{const draft=checked();if(JSON.stringify(draft)!==tested)throw Error("Playtest the current draft before publishing.");if(!author||author==="GUEST PILOT")throw Error("Set a callsign in Pilot Record before publishing.");const code=await encodeMission(draft);const result=await communityApi<{id:string}>({action:"publish",author,code,key:publisherKey()});setMsg("Published! Mission "+result.id.slice(0,8));setPage(0);setSort("recent");setTab("browse");}catch(e){setMsg(e instanceof Error?e.message:String(e))}finally{setBusy(false)}};
+ const playtest=()=>{try{if(!sim)throw Error("Simulator not ready");const draft=checked();sim.startCommunityMission(draft);}catch(e){setMsg(String(e instanceof Error?e.message:e))}};
+ const publish=async()=>{setBusy(true);setMsg("");try{const draft=checked();if(!author||author==="GUEST PILOT")throw Error("Set a callsign in Pilot Record before publishing.");const code=await encodeMission(draft);const result=await communityApi<{id:string}>({action:"publish",author,code,key:publisherKey()});setMsg("Published! Mission "+result.id.slice(0,8));setPage(0);setSort("recent");setTab("browse");}catch(e){setMsg(e instanceof Error?e.message:String(e))}finally{setBusy(false)}};
  const play=async(id:string)=>{setBusy(true);setMsg("");try{const r=await communityApi<{code:string}>({action:"get",id});const draft=await decodeMission(r.code);if(!sim)throw Error("Simulator not ready");sim.startCommunityMission(draft);}catch(e){setMsg(e instanceof Error?e.message:String(e));setBusy(false)}};
  const rate=async(id:string,value:number)=>{setBusy(true);setMsg("");try{const r=await communityApi<{rating_count:number;rating_sum:number}>({action:"rate",id,value,key:publisherKey()});setRows(old=>old.map(a=>a.id===id?{...a,...r}:a));setMsg("Rating saved.");}catch(e){setMsg(e instanceof Error?e.message:String(e))}finally{setBusy(false)}};
  return <div className="menu-screen community-screen">
@@ -52,7 +51,7 @@ export function CommunityPanel({sim,author,onBack}:{sim:Sim|null;author:string;o
     <small>Click the map to add a target. Click a numbered target to remove it. {m.e.length}/24 targets.</small>
     <div className="community-targets">{m.e.map((e,i)=><button key={i} className="menu-btn" onClick={()=>change("e",m.e.filter((_,j)=>j!==i))}>{i+1}. {labels[e[0]]} ×</button>)}</div>
     <div className="community-tabs"><button className="menu-btn" disabled={!m.e.length} onClick={()=>change("e",[])}>CLEAR TARGETS</button><button className="menu-btn primary" disabled={!sim||busy} onClick={playtest}>PLAYTEST</button><button className="menu-btn primary" disabled={busy||!m.e.length} onClick={publish}>PUBLISH PUBLICLY</button></div>
-    <small>Drafts save on this device. Public missions are visible to everyone. Playtest after changes before publishing.</small>
+    <small>Drafts save on this device. Public missions are visible to everyone. Playtesting is optional.</small>
    </>}
   {msg&&<p role="status" className="community-status">{msg}</p>}
   <button className="menu-btn" onClick={onBack}>BACK</button>

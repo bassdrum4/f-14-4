@@ -20,6 +20,10 @@ try {
  await page.getByRole("button",{name:"BUILD A MISSION"}).click();
  await page.locator(".community-map").click({position:{x:200,y:100}});
  await page.getByText("1/24 targets",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"PUBLISH PUBLICLY"}).click();
+ await page.waitForFunction(()=>document.body.innerText.includes("Intercept test"));
+ assert(published?.e?.length===1,"can publish without playtesting");
+ await page.getByRole("button",{name:"BUILD A MISSION"}).click();
  await page.getByRole("button",{name:"PLAYTEST",exact:true}).click();
  await page.waitForFunction(()=>window.__communitySim?.phase==="flying"&&window.__communitySim?.df?.community?.mission.e.length===1,{},{timeout:60000});
  assert.equal(await page.evaluate(()=>window.__communitySim.df.bandits.length),1);
