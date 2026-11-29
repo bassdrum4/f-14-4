@@ -2,6 +2,7 @@
 // React only; the canvas keeps rendering behind these overlays.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { CommunityPanel } from "./Community";
 import type { Sim, Phase } from "../sim/engine";
 import { AIRCRAFT_LIST, DEFAULT_AIRCRAFT } from "../sim/aircraft";
 import { carriers, worldSeedForRoom } from "../sim/world";
@@ -290,7 +291,7 @@ function CallsignGate({ onGo, onCancel }: { onGo: () => void; onCancel: () => vo
   );
 }
 
-type Screen = "main" | "solo" | "settings" | "controls" | "multiplayer" | "feedback" | "account";
+type Screen = "main" | "solo" | "settings" | "controls" | "multiplayer" | "feedback" | "account" | "community";
 
 function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultiplayer }: {
   sim: Sim | null; settings: Settings; onSettings: (s: Settings) => void;
@@ -318,6 +319,9 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
   // entering a name or flying as a guest — marks it answered for good.
   const [pending, setPending] = useState<{ run: () => void } | null>(null);
   const [tutorialDismissed, setTutorialDismissed] = useState(false);
+  const [communityNotice,setCommunityNotice]=useState(()=>{try{return localStorage.getItem("f14.community.notice.v1")!=="seen"}catch{return true}});
+  const dismissCommunity=()=>{setCommunityNotice(false);try{localStorage.setItem("f14.community.notice.v1","seen")}catch{}};
+  const openCommunity=()=>{dismissCommunity();setScreen("community")};
   const gate = (run: () => void) => {
     if (onboardingSeen()) run();
     else setPending({ run });
@@ -358,6 +362,7 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
               </div>
             </div>
           )}
+          <button className="dispatch-action community-feature" onClick={openCommunity}><span className="dispatch-number">NEW</span><span><strong>COMMUNITY MISSIONS</strong><small>Play missions made by other pilots, or build your own.</small></span><b aria-hidden="true">↗</b></button>
           <div className="dispatch-actions">
             <button className="dispatch-action lead" onClick={() => {
               sim?.leaveRoom();
@@ -373,12 +378,14 @@ function MainMenu({ sim, settings, onSettings, openMultiplayer, onOpenedMultipla
           </nav>
           <small style={{opacity:.6,fontSize:10}}>Tomcat model: <a href="https://sketchfab.com/3d-models/grumman-f-14-tomcat-fighter-jet-ea556e61aebf4153b9b34cdb3a64b559" target="_blank" rel="noreferrer">Muhamad Mirza Arrafi</a> / <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> (adapted).</small>
         </>}
+        {screen === "community" && <CommunityPanel sim={sim} author={account?.username ?? "GUEST PILOT"} onBack={()=>setScreen("main")} />}
         {screen === "solo" && <FlightSetup sim={sim} settings={settings} onSettings={onSettings} gate={gate} onBack={() => setScreen("main")} />}
         {screen === "settings" && <SettingsPanel sim={sim} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
         {screen === "multiplayer" && <MultiplayerPanel sim={sim} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
         {screen === "feedback" && <FeedbackPanel sim={sim} settings={settings} onBack={() => setScreen("main")} />}
         {screen === "account" && <AccountPanel account={account} settings={settings} onSettings={onSettings} onBack={() => setScreen("main")} />}
       </div>
+      {screen==="main"&&communityNotice&&<div className="community-notice-backdrop"><section role="dialog" aria-modal="true" aria-label="Community missions are here" className="community-notice"><span className="first-flight-kicker">NEW IN F-14</span><h2>Community missions are here.</h2><p>Fly missions made by other pilots, or build your own battles and publish them for everyone.</p><button className="menu-btn primary" onClick={openCommunity}>EXPLORE COMMUNITY MISSIONS</button><button className="menu-btn" onClick={dismissCommunity}>NOT NOW</button></section></div>}
       {pending && (
         <CallsignGate
           onGo={() => {

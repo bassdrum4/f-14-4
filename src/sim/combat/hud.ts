@@ -71,6 +71,12 @@ export function hud(ctx: Dogfight, player: AircraftState): DogfightHud {
     lz = b.pos.z + vel.z * tof;
     return { x: b.pos.x, y: b.pos.y, z: b.pos.z, lx, ly, lz, km: dist / 1000, health: Math.max(0, b.hp / BANDIT_HP), label: ctx.operation ? b.role?.toUpperCase() : undefined };
   });
+  if (ctx.community) {
+    for (const t of ctx.strikeTargets) if (!t.dead) {
+      const y=t.pos.y+6;
+      spots.push({x:t.pos.x,y,z:t.pos.z,lx:t.pos.x,ly:y,lz:t.pos.z,km:t.pos.distanceTo(player.pos)/1000,health:Math.max(0,t.hp/TARGET_HP[t.kind]),label:t.kind.toUpperCase()});
+    }
+  }
   for (const opponent of ctx.opponents) {
     const dist = opponent.pos.distanceTo(player.pos);
     const lead = opponent.pos.clone().addScaledVector(DIR.copy(opponent.vel).sub(player.vel), Math.min(dist / MUZZLE_V, 2));
@@ -100,12 +106,12 @@ export function hud(ctx: Dogfight, player: AircraftState): DogfightHud {
     hull: Math.max(0, Math.round(ctx.hull)),
     kills: ctx.kills,
     wave: ctx.wave,
-    bandits: ctx.versus ? ctx.opponents.length : ctx.bandits.length,
+    bandits: ctx.versus ? ctx.opponents.length : ctx.bandits.length + (ctx.community ? ctx.strikeTargets.filter(t=>!t.dead).length : 0),
     nearestKm: nearest ? nearestD / 1000 : 0,
     nearestBrgDeg: nearest ? (Math.atan2(dx, -dz) * 180) / Math.PI : 0,
     markers: ctx.versus
       ? ctx.opponents.map(b => ({ x: b.pos.x, z: b.pos.z, headingDeg: headingOfVel(b.vel) }))
-      : ctx.bandits.map((b) => ({ x: b.pos.x, z: b.pos.z, headingDeg: headingOfQuat(b.quat) })),
+      : [...ctx.bandits.map((b) => ({ x: b.pos.x, z: b.pos.z, headingDeg: headingOfQuat(b.quat) })), ...(ctx.community ? ctx.strikeTargets.filter(t=>!t.dead).map(t=>({x:t.pos.x,z:t.pos.z,headingDeg:t.headingDeg})) : [])],
     threat: ctx.threatT > 0,
     firing: ctx.gunLive,
     hitT: ctx.hitT / HIT_FLASH,

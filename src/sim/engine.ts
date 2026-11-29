@@ -1,3 +1,4 @@
+import { validateMission, type CommunityMission } from "../community";
 import { RemoteWeapons } from "../render/remoteWeapons";
 import { BattleReferee, type BattleAction, type BattleSnapshot, type BattleShot, type BattleMissiles } from "../net/versus";
 import { specFor, type AircraftId } from "./aircraft";
@@ -768,6 +769,7 @@ export class Sim {
     const variantChanged = (s.strikeVariant ?? "convoy") !== (this.settings.strikeVariant ?? "convoy");
     const weatherChanged = (s.weather ?? "clear") !== (this.settings.weather ?? "clear");
     const aircraftChanged = s.aircraft !== this.settings.aircraft;
+    if (this.communityMission && (modeChanged || variantChanged || aircraftChanged)) { this.communityMission=null; this.df.clear(); }
     const launchChanged = s.launchKind !== this.settings.launchKind || s.launchCarrier !== this.settings.launchCarrier;
     const restoreLaunch = launchChanged && this.phase === "menu" && this.netState.status !== "online";
     this.settings = s;
@@ -888,7 +890,27 @@ export class Sim {
     return false;
   }
 
+  private communityMission: CommunityMission | null = null;
+  prepareCommunityWorld(): void {
+    this.leaveRoom(); this.applySeed(DEFAULT_SEED); this.useRoomTerrain();
+  }
+  startCommunityMission(raw: CommunityMission): void {
+    const mission=validateMission(raw);
+    this.prepareCommunityWorld();
+    for(const [kind,gx,gz] of mission.e){
+      const g=groundAt(gx*100,gz*100);
+      if(kind!==0 && (kind<=2 ? g.kind!=="water" : g.kind!=="terrain")) throw Error("A target is on invalid terrain.");
+    }
+    this.communityMission=null;
+    const next:Settings={...this.settings,aircraft:"tomcat",terrain:"procedural",missionMode:"dogfight",missionStyle:"endless",weather:(["clear","overcast","storm"] as const)[mission.w],daylight:"fixed",timeOfDay:mission.t};
+    this.applySettings(next);
+    for(const fn of this.settingsListeners)fn(next);
+    this.communityMission=mission; this.tutorialPending=false;
+    this.operationOrigin=undefined; this.operationId=Math.max(Date.now(),this.operationId+1);
+    this.beginMission(mission.l===0?"carrier":"airfield",0);
+  }
   startMission(mission: MissionKind): void {
+    this.communityMission=null;
     this.tutorialPending = false;
     // The heightfield is part of the sortie, so it is settled just before the
     // jet is built — not while the pilot is still flicking through the menu.
@@ -907,6 +929,7 @@ export class Sim {
    * never started for a pilot who has already flown unless they ask for it.
    */
   startTutorial(): void {
+    this.communityMission=null;
     this.tutorialPending = true;
     this.operationOrigin = undefined;
     this.operationId = Math.max(Date.now(), this.operationId + 1);
@@ -928,6 +951,7 @@ export class Sim {
    * in the lobby follow along; anyone already airborne keeps their own sortie.
    */
   startRoomMission(mission: MissionKind, fresh = false): void {
+    this.communityMission=null;
     this.tutorialPending = false;
     if (!this.netState.host) return;
     if (this.settings.missionMode === "versus") {
@@ -1002,7 +1026,9 @@ export class Sim {
     const campaign = this.settings.missionMode === "campaign";
     const combat = this.settings.missionMode === "dogfight" || this.settings.missionMode === "strike" || campaign;
     const resumeCampaign = campaign && this.df.operationState?.kind === "campaign" && this.df.operationState.id === this.operationId;
-    if (tutorial) {
+    if (this.communityMission) {
+      this.dfArmed=false; this.df.prepareCommunity(this.state,this.communityMission);
+    } else if (tutorial) {
       // One passive drone, already circling ahead while the pilot runs up the
       // engines. No operation, no waves and no hostile boat to fight.
       this.dfArmed = false;
@@ -1332,6 +1358,7 @@ export class Sim {
   }
 
   quitToMenu(): void {
+    this.communityMission=null;
     this.settingsRequest = false;
     this.tutorialPending = false;
     this.tutorialActive = false;

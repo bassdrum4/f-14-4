@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+import { createServer } from "vite";
+import { gzipSync, gunzipSync } from "node:zlib";
+const server=await createServer({server:{host:"127.0.0.1",port:5198}});
+await server.listen();
+const browser=await chromium.launch({channel:"msedge",headless:true,args:["--disable-dev-shm-usage","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+const page=await browser.newPage({viewport:{width:1200,height:900}});
+const errors=[];page.on("pageerror",e=>{errors.push(e.message);console.error("PAGE",e.message)});
+const example={v:1,n:"Intercept test",d:"",l:0,w:0,t:12,o:0,s:120,e:[[0,100,100]]};
+let published=null;
+try {
+ await page.route("**/src/App.tsx",async route=>{const res=await route.fetch();await route.fulfill({response:res,body:(await res.text()).replace("setSim(g);","setSim(g); window.__communitySim=g;")});});
+ await page.route("**/functions/v1/f14-community",async route=>{const b=route.request().postDataJSON();let out={ok:true};if(b.action==="list")out={ok:true,rows:[{id:"example",title:example.n,description:"Training",author:"QA",created_at:"2026-01-01",rating_count:0,rating_sum:0}],more:false};if(b.action==="get")out.code=gzipSync(JSON.stringify(example)).toString("base64");if(b.action==="publish"){published=JSON.parse(gunzipSync(Buffer.from(b.code,"base64")));out.id="12345678-qa";}if(b.action==="rate"){out.rating_count=1;out.rating_sum=b.value;}await route.fulfill({json:out,headers:{"Access-Control-Allow-Origin":"*"}});});
+ await page.addInitScript(()=>{localStorage.setItem("f14sim.accounts.v1",JSON.stringify({version:1,session:"QATest",createdAt:Date.now()}));localStorage.setItem("f14sim.settings.v1",JSON.stringify({quality:"low",volume:0}));});
+ await page.goto("http://127.0.0.1:5198");
+ await page.getByRole("dialog",{name:"Community missions are here"}).waitFor({timeout:60000});
+ await page.getByRole("button",{name:"EXPLORE COMMUNITY MISSIONS"}).click();
+ await page.getByText("Intercept test",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"BUILD A MISSION"}).click();
+ await page.locator(".community-map").click({position:{x:200,y:100}});
+ await page.getByText("1/24 targets",{exact:false}).waitFor();
+ await page.getByRole("button",{name:"PLAYTEST",exact:true}).click();
+ await page.waitForFunction(()=>window.__communitySim?.phase==="flying"&&window.__communitySim?.df?.community?.mission.e.length===1,{},{timeout:60000});
+ assert.equal(await page.evaluate(()=>window.__communitySim.df.bandits.length),1);
+ await page.evaluate(()=>window.__communitySim.quitToMenu());
+ await page.getByRole("button",{name:/COMMUNITY MISSIONS/}).click();
+ await page.getByRole("button",{name:"BUILD A MISSION"}).click();
+ await page.getByRole("button",{name:"PUBLISH PUBLICLY"}).click();
+ await page.waitForFunction(()=>document.body.innerText.includes("Intercept test"));
+ assert(published?.e?.length===1,"published compressed draft");
+ await page.getByRole("button",{name:"PLAY MISSION"}).click();
+ await page.waitForFunction(()=>window.__communitySim?.df?.community?.mission.n==="Intercept test");
+ await page.evaluate(()=>{const s=window.__communitySim;s.pause();s.state.onGround=false;s.df.clearBandits();s.df.step(.1,s.state,false);});
+ assert.equal(await page.evaluate(()=>window.__communitySim.df.community.status),"success");
+ assert.deepEqual(errors,[]);
+ console.log("PASS community menu, editor, launch, draft persistence, gzip publish, community play and mission success");
+}finally{await browser.close();await server.close();}

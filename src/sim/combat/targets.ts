@@ -101,7 +101,7 @@ export function damageTarget(ctx: Dogfight, t: StrikeTarget, dmg: number, player
   const left = ctx.strikeTargets.reduce((n, x) => n + (x.dead ? 0 : 1), 0);
   ctx.banner(
     player,
-    ctx.operation ? `${t.role?.toUpperCase()} DESTROYED` : left > 0 ? `TARGET CLEARED — ${left} LEFT` : "ALL TARGETS DOWN — STAND BY FOR THE NEXT WAVE",
+    ctx.community ? "TARGET DESTROYED" : ctx.operation ? `${t.role?.toUpperCase()} DESTROYED` : left > 0 ? `TARGET CLEARED — ${left} LEFT` : "ALL TARGETS DOWN — STAND BY FOR THE NEXT WAVE",
   );
 }
 
@@ -147,7 +147,7 @@ export function spawnStrikeWave(ctx: Dogfight, player: AircraftState): number {
   return n;
 }
 
-export function spawnTarget(ctx: Dogfight, 
+export function spawnTarget(ctx: Dogfight,
   kind: TargetKind,
   x: number,
   y: number,

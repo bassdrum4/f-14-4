@@ -8,6 +8,8 @@
 import type { FlareTarget } from "../countermeasures";
 import type { BattleMissile, BattleWeapon, WeaponLaunch } from "../../net/versus";
 import * as THREE from "three";
+import { KINDS, type CommunityMission } from "../../community";
+import { groundAt } from "../world";
 import { Operation } from "../operations";
 import type { EnemyRole, OperationHud, OperationState } from "../operations";
 import type { EnemyFire, SharedCombat } from "../combatSnapshot";
@@ -230,6 +232,30 @@ export class Dogfight {
 
   kills = 0;
 
+  community: {mission: CommunityMission; elapsed: number; status: "active" | "success"} | null = null;
+  prepareCommunity(player: AircraftState, mission: CommunityMission): void {
+    this.setAircraft(player); this.clear(); this.authored = false;
+    this.scenario = "dogfight"; this.active = true; this.refill();
+    this.kills = 0; this.wave = 1;
+    this.community = {mission, elapsed: 0, status: "active"};
+    for (const [kind, gx, gz] of mission.e) {
+      const x = gx*100, z = gz*100, ground = groundAt(x,z);
+      if (kind === 0) {
+        const angle = Math.atan2(player.pos.x-x, -(player.pos.z-z));
+        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), -angle);
+        const b = this.spawnMirrorBandit({id:this.nextId++, x, y:Math.max(1800,ground.y+850), z, qx:q.x,qy:q.y,qz:q.z,qw:q.w,hp:30,onDeck:false});
+        b.remote=false; b.missiles=1; b.missileCd=8; b.climbT=2;
+      } else {
+        const sea=kind<=2;
+        if (sea ? ground.kind!=="water" : ground.kind!=="terrain") throw Error("Target is on invalid terrain.");
+        this.spawnTarget(KINDS[kind] as TargetKind,x,ground.y,z,0,sea);
+        const target=this.strikeTargets[this.strikeTargets.length-1];
+        // Static authored positions stay where the creator placed them.
+        target.speed=0;
+      }
+    }
+    this.banner(player, mission.n.toUpperCase()+" — "+(mission.o===0?"DESTROY ALL TARGETS":"SURVIVE "+mission.s+" SECONDS"));
+  }
   wave = 0;
 
   nextId = 0;
@@ -858,6 +884,7 @@ export class Dogfight {
   clearFight(): void {
     this.active = false;
     this.tutorial = false;
+    this.community = null;
     while (this.enemyBombs.length) this.retireEnemyBomb(this.enemyBombs.length - 1);
     this.operation = null; this.roleQueue = []; this.recoveryBonus = 0; this.recoveryWire = 0; this.storesUsed = 0; this.defenseWarning = false; this.enemyFire = []; this.hitsOut = []; this.carrierHitOut = 0;
     this.scenario = "dogfight";
@@ -1014,6 +1041,27 @@ export class Dogfight {
       this.stepTracers(dt, player);
       this.stepFlashes(dt);
       return false;
+    }
+    if (this.community) {
+      const c=this.community;
+      if (c.status==="active" && !player.onGround && !player.result) {
+        c.elapsed+=dt;
+        this.stepTargets(dt);
+        for(let i=this.bandits.length-1;i>=0;i--){
+          const b=this.bandits[i];
+          if(this.stepBandit(b,dt,player)){this.banditGuns(b,dt,player);this.banditMissiles(b,dt,player);}
+        }
+        this.stepCollisions(player);
+        const left=this.bandits.length+this.strikeTargets.filter(t=>!t.dead).length;
+        if ((c.mission.o===0 && left===0)||(c.mission.o===1 && c.elapsed>=c.mission.s)) {
+          c.status="success"; this.clearBandits();
+        } else if (!player.banner || player.banner.until <= player.time) {
+          player.banner={text:c.mission.o===0 ? left+" TARGETS REMAINING" : Math.ceil(c.mission.s-c.elapsed)+" SECONDS TO SURVIVE",until:player.time+2};
+        }
+      }
+      if(c.status==="success")player.banner={text:"COMMUNITY MISSION COMPLETE — "+c.mission.n.toUpperCase(),until:Infinity};
+      this.stepTracers(dt,player);this.stepFlashes(dt);
+      return this.hull<=0;
     }
     if (this.scenario === "strike") {
       this.stepTargets(dt);

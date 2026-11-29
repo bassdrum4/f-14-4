@@ -81,9 +81,13 @@ check("a fresh device has not answered the callsign card", !onboardingSeen());
 
 const fresh = homeBoard();
 check("the home board still renders", fresh.includes("FLY SOLO") && fresh.includes("READY ON THE DECK"));
-check("the other launch rows are there too", fresh.includes("FLY TOGETHER") && fresh.includes("HEAD-TO-HEAD"));
+check("solo, multiplayer and community launches remain available", fresh.includes("MULTIPLAYER") && fresh.includes("COMMUNITY MISSIONS"));
 check("a pilot with no callsign still has the pilot strip", fresh.includes("GUEST PILOT"));
-check("the key legend is still on the board", fresh.includes("Esc — pause"));
+check("flight tools remain accessible", fresh.includes("TUTORIAL") && fresh.includes("SETTINGS") && fresh.includes("FEEDBACK"));
+check("community announcement is visible on a fresh device", fresh.includes("Community missions are here."));
+localStorage.setItem("f14.community.notice.v1","seen");
+check("community announcement stays dismissed", !homeBoard().includes("Community missions are here.") && homeBoard().includes("COMMUNITY MISSIONS"));
+localStorage.removeItem("f14.community.notice.v1");
 check("the callsign card is NOT mounted over the board", !fresh.includes("intro-bg"));
 check("and its text is nowhere in the board", !fresh.includes("YOUR CALLSIGN") && !fresh.includes("Pick a callsign"));
 check(
