@@ -1,3 +1,4 @@
+import { flightHunt, reportHuntLanding } from "../hunt";
 import { validateMission, type CommunityMission } from "../community";
 import { RemoteWeapons } from "../render/remoteWeapons";
 import { BattleReferee, type BattleAction, type BattleSnapshot, type BattleShot, type BattleMissiles } from "../net/versus";
@@ -1539,6 +1540,7 @@ export class Sim {
    * mesh from the previous session cannot bleed into this one.
    */
   openRoom(callsign: string, room: string): void {
+    if(flightHunt){this.pushBanner("Archive flight is solo only.");return;}
     this.useRoomTerrain();
     this.operationOrigin = undefined;
     this.remoteFleet.clear();
@@ -1553,6 +1555,7 @@ export class Sim {
   }
 
   joinRoom(callsign: string, room: string, spectator = false): void {
+    if(flightHunt){this.pushBanner("Archive flight is solo only.");return;}
     this.useRoomTerrain();
     this.operationOrigin = undefined;
     this.remoteFleet.clear();
@@ -1733,6 +1736,7 @@ export class Sim {
     if (online && this.netState.host) this.net.publishFleetClock(this.fleetClock);
 
     this.advanceFrame(frameDt);
+    if(flightHunt && !online && this.state.groundKind === "runway" && this.state.onGround && this.state.result?.kind === "landing") reportHuntLanding(this.state.pos.x,this.state.pos.z);
 
     // Ordnance effects run on frame time, not sim steps, so a fireball keeps
     // evolving while the wreck replay plays out — but freezes on pause.

@@ -1,3 +1,4 @@
+import { huntHeight, huntRunway } from "../hunt";
 // World layout: one procedural archipelago, generated from a seed.
 //
 // The seed is the whole multiplayer synchronisation story. The host sends a
@@ -493,7 +494,8 @@ export function carriers(): CarrierDef[] {
 
 /** Ground height at (x,z) for the active world (physics + mesh building). */
 export function terrainHeight(x: number, z: number): number {
-  return activeSampler(x, z);
+  const base = activeSampler(x, z);
+  return activeSource === "procedural" ? huntHeight(x,z,base) : base;
 }
 
 /** Test whether (x,z) lies on the flattened runway/plateau. */
@@ -576,6 +578,7 @@ export function groundAt(x: number, z: number): { y: number; kind: SurfaceKind }
   const deck = carrierAt(x, z);
   if (deck) return { y: deckSurfaceY(deck, x, z), kind: "deck" };
   const h = terrainHeight(x, z);
+  if(activeSource === "procedural" && huntRunway(x,z)) return { y: 35, kind: "runway" };
   const af = activeWorld.airfield;
   if (isRunway(x, z) && h > af.elevation - 30) {
     return { y: af.elevation, kind: "runway" };
